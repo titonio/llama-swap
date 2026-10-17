@@ -848,6 +848,28 @@ models:
     # - processes have 5 seconds to shutdown until forceful termination is attempted
     cmdStop: docker stop ${MODEL_ID}
 
+  # Docker Compose example:
+  # an engine can be described and started with docker compose instead of a
+  # cmd. llama-swap allocates a port for the model and passes it to the compose
+  # project as LLAMA_SWAP_PORT, so the compose file publishes
+  # "${LLAMA_SWAP_PORT}:8080".
+  # See docs/kb/guides/model-runtime/docker-compose-engines.md
+  "docker-llama-compose":
+    # compose: run the model as a service in a docker compose project
+    # - optional, mutually exclusive with cmd and cmdStop
+    # - docker compose stops the service itself, so cmdStop is not needed
+    compose:
+      # files: the compose files to run, in order
+      # - required, paths are relative to llama-swap's working directory
+      files:
+        - "docs/example-compose.yaml"
+      # service: the compose service that runs the inference engine
+      # - required
+      service: llama
+
+    # proxy: where the engine listens, on the port llama-swap allocated
+    proxy: "http://127.0.0.1:${PORT}"
+
 # hooks: a dictionary of event triggers and actions
 # - optional, default: empty dictionary
 # - the only supported hook is on_startup
