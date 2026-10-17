@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"gopkg.in/yaml.v3"
 )
 
 func TestConfig_SanitizeCommand(t *testing.T) {
@@ -58,4 +59,14 @@ models:
 	if assert.True(t, exists, "model1 should exist") && assert.NotNil(t, model1) {
 		assert.Equal(t, "taskkill /f /t /pid ${PID}", model1.CmdStop)
 	}
+}
+
+func TestConfig_ModelConfigCmdStopDefaultSkippedForCompose(t *testing.T) {
+	var plain ModelConfig
+	assert.NoError(t, yaml.Unmarshal([]byte("cmd: foo"), &plain))
+	assert.Equal(t, "taskkill /f /t /pid ${PID}", plain.CmdStop)
+
+	var compose ModelConfig
+	assert.NoError(t, yaml.Unmarshal([]byte("compose:\n  files: [a.yaml]\n  service: vllm"), &compose))
+	assert.Equal(t, "", compose.CmdStop)
 }

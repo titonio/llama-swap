@@ -338,6 +338,15 @@ type ModelConfig struct {
 
 	// Copy of HealthCheckTimeout from global config
 	HealthCheckTimeout int `yaml:"healthCheckTimeout"`
+
+	// Compose describes an engine that runs as a service in a docker compose
+	// project. It is mutually exclusive with Cmd and CmdStop and is turned into
+	// CommandArgs when the config is loaded.
+	Compose *ComposeConfig `yaml:"compose"`
+
+	// CommandArgs is the argv that starts the engine. It is only set for
+	// compose models, whose command cannot be written as one Cmd string.
+	CommandArgs []string `yaml:"-"`
 }
 
 // UnmarshalYAML applies model defaults and checks capacity values before YAML
@@ -372,8 +381,10 @@ func (m *ModelConfig) UnmarshalYAML(node *yaml.Node) error {
 		Async: AsyncConfig{Wait: MODEL_CONFIG_DEFAULT_ASYNC_WAIT},
 	}
 
-	// the default cmdStop to taskkill /f /t /pid ${PID}
-	if runtime.GOOS == "windows" {
+	// the default cmdStop to taskkill /f /t /pid ${PID}, except for compose
+	// models: compose stops the service itself, and a taskkill of the docker
+	// compose process would leave the containers running.
+	if runtime.GOOS == "windows" && defaults.Compose == nil {
 		defaults.CmdStop = "taskkill /f /t /pid ${PID}"
 	}
 
@@ -397,6 +408,9 @@ func (m *ModelConfig) UnmarshalYAML(node *yaml.Node) error {
 }
 
 func (m *ModelConfig) SanitizedCommand() ([]string, error) {
+	if len(m.CommandArgs) > 0 {
+		return m.CommandArgs, nil
+	}
 	return SanitizeCommand(m.Cmd)
 }
 
