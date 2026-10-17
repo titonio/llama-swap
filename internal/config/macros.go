@@ -24,6 +24,9 @@ type modelMacroConfig struct {
 type configMacroConfig struct {
 	Macros MacroList                   `yaml:"macros"`
 	Models map[string]modelMacroConfig `yaml:"models"`
+	// Ports records the port the PORT macro allocated to each model, keyed by
+	// model ID. Only models that consumed a port are present.
+	Ports map[string]int `yaml:"-"`
 }
 
 // validateMacro validates macro name and value constraints
@@ -154,6 +157,7 @@ func resolveConfigMacros(yamlStr string) (map[string]any, configMacroConfig, err
 	sort.Strings(modelIDs)
 
 	nextPort := startPort
+	ports := make(map[string]int, len(modelIDs))
 	for _, modelID := range modelIDs {
 		model, ok := models[modelID].(map[string]any)
 		if !ok {
@@ -175,13 +179,18 @@ func resolveConfigMacros(yamlStr string) (map[string]any, configMacroConfig, err
 		proxy, _ := model["proxy"].(string)
 		cmdHasPort := strings.Contains(cmd, "${PORT}")
 		proxyHasPort := strings.Contains(proxy, "${PORT}")
-		if cmdHasPort || proxyHasPort {
+		// A compose engine needs a port too, but its command line cannot ask for
+		// one: llama-swap owns the port and hands it to the compose file in the
+		// LLAMA_SWAP_PORT environment variable.
+		hasCompose := model["compose"] != nil
+		if cmdHasPort || proxyHasPort || hasCompose {
 			// PORT is available only to models whose command requests an
 			// automatically allocated port. Once allocated, apply it throughout
 			// that model just like a typed macro value.
-			if !cmdHasPort && proxyHasPort {
+			if !cmdHasPort && !hasCompose && proxyHasPort {
 				return nil, configMacroConfig{}, fmt.Errorf("model %s: proxy uses ${PORT} but cmd does not - ${PORT} is only available when used in cmd", modelID)
 			}
+			ports[modelID] = nextPort
 
 			portMacro := MacroList{{Name: "PORT", Value: nextPort}}
 			resolved = substituteMacroList(model, portMacro)
@@ -205,6 +214,7 @@ func resolveConfigMacros(yamlStr string) (map[string]any, configMacroConfig, err
 	if err := validateConfigMacroUses(raw); err != nil {
 		return nil, configMacroConfig{}, err
 	}
+	declarations.Ports = ports
 	return raw, declarations, nil
 }
 
