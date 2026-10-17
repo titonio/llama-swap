@@ -1,0 +1,15 @@
+# Minimal compose project for the "docker-llama-compose" model in
+# docs/config.example.yaml and the docker compose engines guide.
+#
+# The host port is chosen by llama-swap and passed in as LLAMA_SWAP_PORT, so
+# the published port and the model's proxy can never disagree.
+services:
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    ports:
+      - "${LLAMA_SWAP_PORT}:8080"
+    volumes:
+      - /mnt/nvme/models:/models
+    command:
+      - "--model"
+      - "/models/Qwen2.5-Coder-0.5B-Instruct-Q4_K_M.gguf"
