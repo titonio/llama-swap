@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"gopkg.in/yaml.v3"
 )
 
 func TestConfig_ModelConfigSanitizedCommand(t *testing.T) {
@@ -733,4 +734,37 @@ models:
 	assert.Equal(t, []string{"voicea", "voiceb", "voicec"}, caps.Voices)
 	assert.True(t, caps.Empty(), "voices are not advertised in /v1/models")
 	assert.Equal(t, caps.Voices, caps.Merge(ModelCapConfig{Tools: true}).Voices)
+}
+
+func TestConfig_ModelConfigCompose(t *testing.T) {
+	var model ModelConfig
+	err := yaml.Unmarshal([]byte(`
+compose:
+  files: [a.yaml, b.yaml]
+  service: vllm
+`), &model)
+	assert.NoError(t, err)
+
+	if assert.NotNil(t, model.Compose, "the compose block must decode") {
+		assert.Equal(t, []string{"a.yaml", "b.yaml"}, model.Compose.Files)
+		assert.Equal(t, "vllm", model.Compose.Service)
+	}
+	assert.Equal(t, "", model.Cmd)
+	// a compose model is stopped by compose, never by the platform default
+	assert.Equal(t, "", model.CmdStop)
+}
+
+func TestConfig_ModelConfigSanitizedCommandPrefersCommandArgs(t *testing.T) {
+	model := &ModelConfig{
+		Cmd:         "docker compose -f a.yaml up vllm",
+		CommandArgs: []string{"docker", "compose", "-f", "a.yaml", "up", "vllm"},
+	}
+	args, err := model.SanitizedCommand()
+	assert.NoError(t, err)
+	assert.Equal(t, model.CommandArgs, args)
+
+	plain := &ModelConfig{Cmd: "python model1.py --arg1 value1"}
+	args, err = plain.SanitizedCommand()
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"python", "model1.py", "--arg1", "value1"}, args)
 }

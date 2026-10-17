@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"gopkg.in/yaml.v3"
 )
 
 func TestConfig_SanitizeCommand(t *testing.T) {
@@ -296,4 +297,14 @@ groups:
 	realname, found := config.RealModelName("m1")
 	assert.True(t, found)
 	assert.Equal(t, "model1", realname)
+}
+
+func TestConfig_ModelConfigCmdStopDefaultSkippedForCompose(t *testing.T) {
+	var plain ModelConfig
+	assert.NoError(t, yaml.Unmarshal([]byte("cmd: foo"), &plain))
+	assert.Equal(t, "taskkill /f /t /pid ${PID}", plain.CmdStop)
+
+	var compose ModelConfig
+	assert.NoError(t, yaml.Unmarshal([]byte("compose:\n  files: [a.yaml]\n  service: vllm"), &compose))
+	assert.Equal(t, "", compose.CmdStop)
 }
