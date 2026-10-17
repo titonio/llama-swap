@@ -200,3 +200,27 @@ func TestProcessCommand_LoadingProgressStalls(t *testing.T) {
 		})
 	}
 }
+
+// TestProcessCommand_ComposeHealthCheckHint checks that a compose model that
+// never answers points at the likeliest cause: a compose file whose ports:
+// mapping does not publish the port llama-swap allocated.
+func TestProcessCommand_ComposeHealthCheckHint(t *testing.T) {
+	skipIfNoSimpleResponder(t)
+
+	mock := progressUpstream(t, 1000, func(int64) string { return `{"message":"loading"}` })
+	cmd, _ := simpleResponderCmd(t, "-silent")
+	p := newProcessCommand(t, config.ModelConfig{
+		Cmd:           cmd,
+		Proxy:         mock.URL,
+		CheckEndpoint: "/health",
+		Compose:       &config.ComposeConfig{Files: []string{"dc.yaml"}, Service: "vllm"},
+	})
+
+	ctx, cancelCtx := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancelCtx()
+	err := p.EnsureReady(ctx, 1500*time.Millisecond)
+	want := "but the model is a docker compose service - check that its ports: mapping publishes LLAMA_SWAP_PORT"
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("EnsureReady error = %v, want one ending in %q", err, want)
+	}
+}

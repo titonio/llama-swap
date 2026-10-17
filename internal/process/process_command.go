@@ -603,6 +603,14 @@ func (p *ProcessCommand) doStart(startCtx context.Context, healthCheckTimeout ti
 	// progress rather than how long it may take in total. A message alone does
 	// not count: it can change while the load is stuck, e.g. a growing ETA.
 	// Without a progress value, the deadline is fixed as before.
+	// A compose model that never answers is nearly always a compose file that
+	// does not publish the port llama-swap allocated, which llama-swap cannot
+	// see from its side. Name that in the error.
+	composeHint := ""
+	if p.config.Compose != nil {
+		composeHint = ", but the model is a docker compose service - check that its ports: mapping publishes LLAMA_SWAP_PORT"
+	}
+
 	deadline := time.Now().Add(healthCheckTimeout)
 	var lastReport *LoadingProgress
 	var lastProgress *float64
@@ -617,9 +625,9 @@ func (p *ProcessCommand) doStart(startCtx context.Context, healthCheckTimeout ti
 
 		if time.Now().After(deadline) {
 			if lastProgress != nil {
-				return abort(fmt.Errorf("health check timed out after %v without loading progress", healthCheckTimeout))
+				return abort(fmt.Errorf("health check timed out after %v without loading progress%s", healthCheckTimeout, composeHint))
 			}
-			return abort(fmt.Errorf("health check timed out after %v", healthCheckTimeout))
+			return abort(fmt.Errorf("health check timed out after %v%s", healthCheckTimeout, composeHint))
 		}
 
 		// Tagged so the proxy ErrorHandler logs a not-yet-listening upstream
