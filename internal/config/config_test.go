@@ -436,6 +436,28 @@ models:
 
 	})
 
+	t.Run("Compose models get a port without a ${PORT} in cmd", func(t *testing.T) {
+		content := `
+startPort: 5800
+models:
+  model1:
+    compose:
+      files: [dc.yaml]
+      service: vllm
+  model2:
+    compose:
+      files: [dc.yaml]
+      service: other
+`
+		config, err := LoadConfigFromReader(strings.NewReader(content))
+		if !assert.NoError(t, err) {
+			t.Fatalf("Failed to load config: %v", err)
+		}
+
+		assert.Equal(t, "http://localhost:5800", config.Models["model1"].Proxy)
+		assert.Equal(t, "http://localhost:5801", config.Models["model2"].Proxy)
+	})
+
 	t.Run("Proxy value required if no ${PORT} in cmd", func(t *testing.T) {
 		content := `
 models:
