@@ -223,6 +223,12 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 			modelConfig.SendLoadingState = &v
 		}
 
+		if modelConfig.Compose != nil {
+			if err := applyComposeModel(modelId, &modelConfig, macroConfig.Ports[modelId]); err != nil {
+				return Config{}, err
+			}
+		}
+
 		config.Models[modelId] = modelConfig
 	}
 
