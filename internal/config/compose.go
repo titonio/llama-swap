@@ -70,9 +70,6 @@ func composeProjectName(modelID string) string {
 
 	name := composeProjectPrefix + composeProjectNameUnsafe.ReplaceAllString(strings.ToLower(modelID), "-")
 	name = strings.Trim(name, "-_")
-	if name == "" {
-		name = "model"
-	}
 	if len(name)+len(suffix) > composeProjectMaxLen {
 		name = name[:composeProjectMaxLen-len(suffix)]
 	}
@@ -104,6 +101,9 @@ func applyComposeModel(modelID string, mc *ModelConfig, port int) error {
 	if strings.TrimSpace(c.Service) == "" {
 		return fmt.Errorf("model %s: compose.service is required", modelID)
 	}
+	if strings.HasPrefix(strings.TrimSpace(c.Service), "-") {
+		return fmt.Errorf("model %s: compose.service %q would reach docker compose as a flag", modelID, c.Service)
+	}
 	if mc.Cmd != "" {
 		return fmt.Errorf("model %s: compose and cmd are mutually exclusive", modelID)
 	}
@@ -115,7 +115,7 @@ func applyComposeModel(modelID string, mc *ModelConfig, port int) error {
 	mc.Cmd = strings.Join(mc.CommandArgs, " ")
 
 	// The compose file interpolates these. A value the user set wins, so a
-	// config can pin a port or share one project across llama-swap restarts.
+	// config can pin the port or take the project name into its own hands.
 	if port > 0 && !envContainsKey(mc.Env, "LLAMA_SWAP_PORT") {
 		mc.Env = append(mc.Env, fmt.Sprintf("LLAMA_SWAP_PORT=%d", port))
 	}

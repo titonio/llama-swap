@@ -190,6 +190,17 @@ models:
 		assert.ErrorContains(t, err, "model vllm: compose.service is required")
 	})
 
+	t.Run("a service named like a flag is rejected", func(t *testing.T) {
+		_, err := LoadConfigFromReader(strings.NewReader(`
+models:
+  vllm:
+    compose:
+      files: [dc.yaml]
+      service: "-d"
+`))
+		assert.ErrorContains(t, err, "would reach docker compose as a flag")
+	})
+
 	t.Run("a blank file entry is rejected", func(t *testing.T) {
 		_, err := LoadConfigFromReader(strings.NewReader(`
 models:

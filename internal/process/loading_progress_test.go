@@ -219,7 +219,7 @@ func TestProcessCommand_ComposeHealthCheckHint(t *testing.T) {
 	ctx, cancelCtx := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancelCtx()
 	err := p.EnsureReady(ctx, 1500*time.Millisecond)
-	want := "but the model is a docker compose service - check that its ports: mapping publishes LLAMA_SWAP_PORT"
+	want := "but the model is a docker compose service - check that its ports: mapping publishes LLAMA_SWAP_PORT, or that proxy points at the port it does publish"
 	if err == nil || !strings.HasSuffix(err.Error(), want) {
 		t.Fatalf("EnsureReady error = %v, want one ending in %q", err, want)
 	}
