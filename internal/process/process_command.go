@@ -619,7 +619,7 @@ func (p *ProcessCommand) doStart(startCtx context.Context, healthCheckTimeout ti
 	// see from its side. Name that in the error.
 	composeHint := ""
 	if p.config.Compose != nil {
-		composeHint = ", but the model is a docker compose service - check that its ports: mapping publishes LLAMA_SWAP_PORT"
+		composeHint = ", but the model is a docker compose service - check that its ports: mapping publishes LLAMA_SWAP_PORT, or that proxy points at the port it does publish"
 	}
 
 	deadline := time.Now().Add(healthCheckTimeout)
