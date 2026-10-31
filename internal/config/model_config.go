@@ -383,11 +383,9 @@ func (m *ModelConfig) UnmarshalYAML(node *yaml.Node) error {
 
 	// the default cmdStop to taskkill /f /t /pid ${PID}, except for compose
 	// models: compose stops the service itself, and a taskkill of the docker
-	// compose process would leave the containers running.
-	if runtime.GOOS == "windows" && defaults.Compose == nil {
-		defaults.CmdStop = "taskkill /f /t /pid ${PID}"
-	}
-
+	// compose process would leave the containers running. The keys are read off
+	// the raw node because Decode has not run yet.
+	hasCmdStop := false
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key, value := node.Content[i].Value, node.Content[i+1]
 		if key == "capacities" {
@@ -398,9 +396,19 @@ func (m *ModelConfig) UnmarshalYAML(node *yaml.Node) error {
 		if key == "evict_cost" && value.Tag != "!!int" {
 			return fmt.Errorf("evict_cost must be an integer")
 		}
+		if key == "cmdStop" {
+			hasCmdStop = true
+		}
 	}
 	if err := node.Decode(&defaults); err != nil {
 		return err
+	}
+
+	// Applied after Decode so defaults.Compose is populated (a compose model
+	// must not get the taskkill default) and so a cmdStop that arrives through a
+	// YAML merge key, which the scan above cannot see, is not overwritten.
+	if runtime.GOOS == "windows" && defaults.Compose == nil && !hasCmdStop && defaults.CmdStop == "" {
+		defaults.CmdStop = "taskkill /f /t /pid ${PID}"
 	}
 
 	*m = ModelConfig(defaults)
