@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,5 +64,90 @@ models:
 	md, _ := child.Meta["llamaswap"].(map[string]any)
 	if md["servedBy"] != "halogen" || md["backend"] != "npu" {
 		t.Errorf("meta.llamaswap = %v", child.Meta)
+	}
+}
+
+func TestProxy_ServedModelDispatchesToParent(t *testing.T) {
+	cfg, err := config.LoadConfigFromReader(strings.NewReader(`
+models:
+  halogen:
+    proxy: http://127.0.0.1:8731
+    useModelName: halogen-qwen3.8-flash-next
+    serves:
+      d1-2B:
+        capabilities:
+          out: [decisions]
+`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+
+	body := `{"model":"d1-2B","state":"a page","questions":{"refund":{"type":"noul"}}}`
+	var gotBody string
+	local := newStubRouter([]string{"halogen"}, "")
+	local.serveHTTP = func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"model":"d1-2B","answers":{}}`))
+	}
+	s := newTestServerWithConfig(cfg, local, newStubRouter(nil, ""))
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/systemone", strings.NewReader(body))
+	s.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(gotBody, `"model":"d1-2B"`) {
+		t.Errorf("body model was rewritten: %s", gotBody)
+	}
+	if strings.Contains(gotBody, "halogen-qwen3.8-flash-next") {
+		t.Errorf("parent useModelName leaked into the served request: %s", gotBody)
+	}
+}
+
+func TestProxy_ServedModelUnlistedParentStillDispatches(t *testing.T) {
+	// unlisted hides a model from the listing only.
+	cfg, err := config.LoadConfigFromReader(strings.NewReader(`
+models:
+  halogen:
+    proxy: http://127.0.0.1:8731
+    unlisted: true
+    serves:
+      d1-2B: {}
+`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	s := newTestServerWithConfig(cfg, newStubRouter([]string{"halogen"}, `{"ok":true}`), newStubRouter(nil, ""))
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/systemone", strings.NewReader(`{"model":"d1-2B"}`))
+	s.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestProxy_ServedModelUnloadTargetsParent(t *testing.T) {
+	cfg, err := config.LoadConfigFromReader(strings.NewReader(`
+models:
+  halogen:
+    proxy: http://127.0.0.1:8731
+    serves:
+      d1-2B: {}
+`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	local := newStubRouter([]string{"halogen"}, "")
+	s := newTestServerWithConfig(cfg, local, newStubRouter(nil, ""))
+
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/models/unload/d1-2B", nil))
+	if got := strings.Join(local.unloadModels, ","); got != "halogen" {
+		t.Fatalf("unloaded %q want halogen", got)
 	}
 }

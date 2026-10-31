@@ -121,6 +121,11 @@ func hasFilterableBody(r *http.Request) bool {
 // resolveFilters returns the filter settings for a requested model. UseModelName
 // only applies to local models; peers carry filters but no name rewrite.
 func resolveFilters(cfg config.Config, requested string) (useModelName string, filters config.Filters, ok bool) {
+	// A served model is another name the engine answers for: the parent's
+	// useModelName and filters describe the parent's own body, not this one.
+	if _, isServed := cfg.ServedModel(requested); isServed {
+		return "", config.Filters{}, true
+	}
 	if realName, found := cfg.RealModelName(requested); found {
 		mc := cfg.Models[realName]
 		return mc.UseModelName, mc.Filters.Filters, true
