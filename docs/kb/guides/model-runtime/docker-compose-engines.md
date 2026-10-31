@@ -3,8 +3,8 @@ title: Docker compose engines
 summary: Run a model as a docker compose service instead of a cmd, with llama-swap allocating the host port and docker compose stopping the containers.
 category: guides
 tags: [docker, compose, container, engine, ports, port, model-runtime, unload, unload-timeout, project-name, vllm]
-config_keys: [models.*.compose, models.*.compose.files, models.*.compose.service, models.*.env, models.*.proxy, models.*.cmdStop, unloadTimeout]
-updated: 2026-10-17
+config_keys: [models.*.compose, models.*.compose.files, models.*.compose.service, models.*.env, models.*.proxy, models.*.cmdStop, unloadTimeout, healthCheckTimeout]
+updated: 2026-10-31
 ---
 
 # Docker compose engines
@@ -49,8 +49,33 @@ services:
 The default `proxy` then points at `http://localhost:${PORT}` and is already
 correct. Writing `${PORT}:8000` in the compose file does not work — that is
 compose's own interpolation, and it fails at start because `PORT` is not in the
-environment. A compose file may also publish a fixed port; then no port is
-allocated and `proxy` has to name it instead.
+environment. A compose file can keep its own `ports:` mapping instead; see
+below.
+
+## A compose file that publishes its own port
+
+A compose file you do not want to edit can keep a fixed host port. llama-swap
+still allocates a port for the model and exports it as `LLAMA_SWAP_PORT`, but
+nothing publishes that port, so `proxy` has to name the one the file does
+publish:
+
+```yaml
+healthCheckTimeout: 3600
+unloadTimeout: 150
+models:
+  halogen:
+    compose:
+      files: ["/srv/halogen/compose.yaml"]
+      service: halogen
+    proxy: http://127.0.0.1:8731
+```
+
+Here the compose file publishes `"8731:8731"`, so the port llama-swap allocated
+is never published and stays unused, and `proxy` names 8731 instead. Only one
+model can own a fixed host port: a second one publishing 8731 fails at start
+with the port already in use. `healthCheckTimeout` is raised because this
+engine downloads its weights on first start — the deadline is not extended by
+the pull and download that `docker compose up` streams to the log.
 
 ## Stopping, and how long it takes
 
@@ -96,7 +121,8 @@ models:
 - **`health check timed out ... check that its ports: mapping publishes
   LLAMA_SWAP_PORT`** — the service is running but nothing is listening on the
   port llama-swap allocated. The `ports:` line is missing, still says `${PORT}`,
-  or publishes a different host port.
+  or publishes a different host port — in which case `proxy` has to name that
+  port instead.
 - **The model is never ready but the container is healthy** — `checkEndpoint`
   (default `/health`) defaults to what the engine serves. Set it, or set it to
   `none` for an engine that has no health endpoint.
