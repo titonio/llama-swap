@@ -649,6 +649,35 @@
                         "default": {},
                         "description": "Compatibility settings for upstream applications."
                     },
+                    "serves": {
+                        "type": "object",
+                        "default": {},
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "default": "",
+                                    "description": "Display name for this model in /v1/models."
+                                },
+                                "description": {
+                                    "type": "string",
+                                    "default": "",
+                                    "description": "Description for this model in /v1/models."
+                                },
+                                "capabilities": {
+                                    "type": "object",
+                                    "description": "Same keys as the model's own capabilities block: in, out, tools, reranker, context, voices, disableAuto. No capability is discovered for a served model, so what clients should see must be declared here."
+                                },
+                                "metadata": {
+                                    "type": "object",
+                                    "description": "Arbitrary metadata exposed through /v1/models under meta.llamaswap."
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "description": "Further model names this model's engine also answers for on the same port. Each is listed in /v1/models and can be requested by that name; it shares this model's cmd, proxy and ttl, so loading or unloading it loads or unloads this model. A served model has no own cmd, proxy, env, ttl, filters or aliases, and its id must not be a model, alias, peer model, selector or another serves entry."
+                    },
                     "capabilities": {
                         "type": "object",
                         "properties": {

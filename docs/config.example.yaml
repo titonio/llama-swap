@@ -636,6 +636,26 @@ models:
       #   from an unset one, so use this to suppress a wrong discovered value
       disableAuto: false
 
+    # serves: model names this engine also answers for on the same port
+    # - optional; omitted means this engine answers for this model only
+    # - each key is a model name clients may send in the request body; it is
+    #   listed in v1/models and dispatched to this model's engine
+    # - a served model shares this model's cmd, proxy, env and ttl: loading
+    #   or unloading it loads or unloads this model
+    # - a served model has no own cmd, proxy, env, ttl, filters or aliases
+    # - the capability fields cannot be discovered, so declare what clients
+    #   should see; context is not inherited from this model
+    # serves:
+    #   d1-2B:
+    #     name: "d1-2B decisions"
+    #     description: Small decision model on the NPU
+    #     capabilities:
+    #       in: [text, image]
+    #       out: [decisions]
+    #       context: 2048
+    #     metadata:
+    #       backend: npu
+
   # Unlisted model example:
   "unlisted-model":
     # unlisted: boolean, true or false
