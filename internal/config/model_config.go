@@ -188,6 +188,10 @@ type ModelConfig struct {
 	// Capabilities defines what modalities and features the model supports.
 	Capabilities ModelCapConfig `yaml:"capabilities"`
 
+	// Serves lists further upstream model names this model's engine also
+	// answers for. Keyed by the name the client sends in the body.
+	Serves map[string]ServedModel `yaml:"serves"`
+
 	// Copy of HealthCheckTimeout from global config
 	HealthCheckTimeout int `yaml:"healthCheckTimeout"`
 
@@ -199,6 +203,17 @@ type ModelConfig struct {
 	// CommandArgs is the argv that starts the engine. It is only set for
 	// compose models, whose command cannot be written as one Cmd string.
 	CommandArgs []string `yaml:"-"`
+}
+
+// ServedModel is a further model name the engine behind this model also
+// answers for. It shares the parent's process: one cmd, one proxy, one ttl.
+type ServedModel struct {
+	ID           string         `yaml:"-"`
+	Parent       string         `yaml:"-"`
+	Name         string         `yaml:"name"`
+	Description  string         `yaml:"description"`
+	Capabilities ModelCapConfig `yaml:"capabilities"`
+	Metadata     map[string]any `yaml:"metadata"`
 }
 
 // UnmarshalYAML applies model defaults and checks capacity values before YAML

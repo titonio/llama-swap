@@ -252,6 +252,10 @@ type Config struct {
 	// map aliases to actual model IDs
 	aliases map[string]string
 
+	// models an engine serves beside its own, by served id and by parent
+	served   map[string]ServedModel
+	servedBy map[string]string
+
 	// automatic port assignments
 	StartPort int `yaml:"startPort"`
 
@@ -338,9 +342,29 @@ func (c *Config) RealModelName(search string) (string, bool) {
 		return search, true
 	} else if name, found := c.aliases[search]; found {
 		return name, found
+	} else if parent, found := c.servedBy[search]; found {
+		return parent, found
 	} else {
 		return "", false
 	}
+}
+
+// ServedModel returns the served model registered under id.
+func (c *Config) ServedModel(id string) (ServedModel, bool) {
+	m, found := c.served[id]
+	return m, found
+}
+
+// ServedModels returns the models served by parentID, sorted by id.
+func (c *Config) ServedModels(parentID string) []ServedModel {
+	out := make([]ServedModel, 0, 1)
+	for _, m := range c.served {
+		if m.Parent == parentID {
+			out = append(out, m)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 func (c *Config) FindConfig(modelName string) (ModelConfig, string, bool) {

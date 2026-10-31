@@ -11,6 +11,50 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// registerServedModels indexes each model's serves block by served id and
+// rejects ids that another routing name would shadow.
+func registerServedModels(c *Config) error {
+	for parentID, mc := range c.Models {
+		for id, child := range mc.Serves {
+			// Allocated lazily so a config without serves blocks keeps nil
+			// maps and stays equal to its zero value.
+			if c.served == nil {
+				c.served = make(map[string]ServedModel)
+				c.servedBy = make(map[string]string)
+			}
+			switch {
+			case strings.TrimSpace(id) == "":
+				return fmt.Errorf("model %s: serves has an empty model id", parentID)
+			case id == parentID:
+				return fmt.Errorf("model %s: serves id cannot be the model's own id", parentID)
+			}
+			if _, found := c.Models[id]; found {
+				return fmt.Errorf("model %s: serves id %s conflicts with model %s", parentID, id, id)
+			}
+			if aliasOf := c.aliases[id]; aliasOf != "" {
+				return fmt.Errorf("model %s: serves id %s conflicts with alias of model %s", parentID, id, aliasOf)
+			}
+			if _, _, found := c.ResolvePeerModel(id); found {
+				return fmt.Errorf("model %s: serves id %s conflicts with a peer model", parentID, id)
+			}
+			if _, found := c.Selectors[id]; found {
+				return fmt.Errorf("model %s: serves id %s conflicts with a selector", parentID, id)
+			}
+			if existing, found := c.servedBy[id]; found {
+				return fmt.Errorf("model %s: serves id %s already served by model %s", parentID, id, existing)
+			}
+			if err := child.Capabilities.Validate(); err != nil {
+				return fmt.Errorf("model %s serves %s: %w", parentID, id, err)
+			}
+			child.ID = id
+			child.Parent = parentID
+			c.served[id] = child
+			c.servedBy[id] = parentID
+		}
+	}
+	return nil
+}
+
 // LoadConfigFromReader expands macros, applies defaults, and validates the
 // configuration, normalizing legacy and selected router settings.
 func LoadConfigFromReader(r io.Reader) (Config, error) {
@@ -206,6 +250,10 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 		}
 
 		config.Models[modelId] = modelConfig
+	}
+
+	if err := registerServedModels(&config); err != nil {
+		return Config{}, err
 	}
 
 	// Normalize routing config. The legacy top-level `matrix`/`groups` keys and
