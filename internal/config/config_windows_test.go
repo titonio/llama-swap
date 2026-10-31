@@ -308,3 +308,22 @@ func TestConfig_ModelConfigCmdStopDefaultSkippedForCompose(t *testing.T) {
 	assert.NoError(t, yaml.Unmarshal([]byte("compose:\n  files: [a.yaml]\n  service: vllm"), &compose))
 	assert.Equal(t, "", compose.CmdStop)
 }
+
+func TestConfig_ComposeModelCmdStopDerivedOnWindows(t *testing.T) {
+	content := `
+models:
+  vllm:
+    compose:
+      files: [a.yaml]
+      service: vllm
+`
+
+	config, err := LoadConfigFromReader(strings.NewReader(content))
+	assert.NoError(t, err)
+
+	model, exists := config.Models["vllm"]
+	if assert.True(t, exists, "vllm should exist") {
+		assert.Equal(t, "docker compose -f a.yaml stop vllm", model.CmdStop,
+			"windows has no SIGTERM to forward into compose, so the service is stopped explicitly")
+	}
+}
