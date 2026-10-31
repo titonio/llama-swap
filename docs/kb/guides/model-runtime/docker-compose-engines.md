@@ -47,7 +47,9 @@ services:
 ```
 
 The default `proxy` then points at `http://localhost:${PORT}` and is already
-correct. Writing `${PORT}:8000` in the compose file does not work — that is
+correct. If you pin `LLAMA_SWAP_PORT` in the model's `env` instead, the port
+llama-swap allocated is not the one published, so `proxy` has to name the pinned
+one. Writing `${PORT}:8000` in the compose file does not work — that is
 compose's own interpolation, and it fails at start because `PORT` is not in the
 environment. A compose file can keep its own `ports:` mapping instead; see
 below.
@@ -98,13 +100,22 @@ models:
 On Windows there is no SIGTERM to forward into compose, so llama-swap stops the
 service with `docker compose ... stop <service>` for you.
 
+The one exception is a stop that never finishes: after `unloadTimeout` llama-swap
+SIGKILLs the `docker compose` process, and the containers it was in the middle of
+stopping stay up. That is the only path where a container outlives its model —
+raise `unloadTimeout`, or stop the leftovers by hand.
+
 ## One project per model
 
 llama-swap sets `COMPOSE_PROJECT_NAME=llama-swap-<model-id>` for the project, so
 two models that share a compose file run as two independent projects and cannot
-start or stop each other's containers. Set `COMPOSE_PROJECT_NAME` in the model's
-`env` to reuse a project across llama-swap restarts. Any other compose variable
-works the same way:
+start or stop each other's containers. A model id compose cannot use is sanitized
+and gets a hash suffix (`llama-swap-qwen3-8b-1a2b3c4d`), so the id in the config
+is not always the name on the containers; with `logLevel: debug`, the
+`Executing start command: … env:` line prints the exact value. Set
+`COMPOSE_PROJECT_NAME` in the model's `env` when you want a name of your own — to
+drive the same project from the `docker compose` CLI, for instance. Any other
+compose variable works the same way:
 
 ```yaml
 models:
@@ -123,10 +134,30 @@ models:
   port llama-swap allocated. The `ports:` line is missing, still says `${PORT}`,
   or publishes a different host port — in which case `proxy` has to name that
   port instead.
-- **The model is never ready but the container is healthy** — `checkEndpoint`
-  (default `/health`) defaults to what the engine serves. Set it, or set it to
-  `none` for an engine that has no health endpoint.
+- **The model is never ready but the container is healthy** — the engine does not
+  answer on `/health`, which is what `checkEndpoint` defaults to. Point
+  `checkEndpoint` at a route the engine really serves, or set it to `none` if it
+  has none.
+- **The first load times out on a large image** — `docker compose up` pulls the
+  image before the container starts, and the pull streaming into the log does not
+  count as progress, so `healthCheckTimeout` bounds it like any other load.
+  Pre-pull the image, or raise `healthCheckTimeout`.
 - **`docker compose` fails immediately in the log** — the compose file, its
-  `env_file`, or the image is wrong. See the container's own view with
-  `docker compose -p llama-swap-<model-id> logs <service>`, and its containers
-  with `docker compose -p llama-swap-<model-id> ps`.
+  `env_file`, or the image is wrong. Compose resolves `.env` and the paths inside
+  the compose file against the *project* directory, the directory of the first
+  `-f` file, not the directory `llama-swap.yaml` lives in. Ask the containers
+  themselves with `docker compose -p <project> ps` and
+  `docker compose -p <project> logs <service>`, where `<project>` is the
+  `COMPOSE_PROJECT_NAME` llama-swap printed (see "One project per model").
+- **llama-swap runs in a container too** — `localhost` in `proxy` is then
+  llama-swap's own container, not the engine's. Use
+  `proxy: http://host.docker.internal:${PORT}` (on Linux, llama-swap's own
+  container needs `extra_hosts: ["host.docker.internal:host-gateway"]`), or any
+  address that reaches the engine's published port.
+- **A container is still running after the model unloaded** — compose did not
+  finish inside `unloadTimeout` and was SIGKILLed; see "Stopping, and how long it
+  takes".
+- **Two llama-swap instances share one config on one host** — they derive the same
+  project name for the same model and fight over the same containers. Do not run
+  them that way; give one of them its own config or its own
+  `COMPOSE_PROJECT_NAME`.

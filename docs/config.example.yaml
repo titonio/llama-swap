@@ -376,7 +376,7 @@ models:
       "temp": 0.7
 
     # cmd: the command to run to start the inference server.
-    # - required
+    # - required unless compose is set, which starts the engine with docker compose instead
     # - it is just a string, similar to what you would run on the CLI
     # - using `|` allows for comments in the command, these will be parsed out
     # - macros can be used within cmd
