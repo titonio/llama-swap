@@ -338,6 +338,22 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 				aliasMetadata,
 			))
 		}
+
+		// A served model is another name this engine answers for. Its
+		// capabilities are declared, never discovered: it is not a managed
+		// model, so no probe ever runs for it.
+		for _, served := range s.cfg.ServedModels(id) {
+			modelIDs[served.ID] = struct{}{}
+			data = append(data, newRecord(
+				served.ID,
+				served.Name,
+				served.Description,
+				served.Metadata,
+				served.Capabilities,
+				status,
+				map[string]any{"type": "model", "servedBy": id},
+			))
+		}
 	}
 
 	for peerID := range s.cfg.Peers {
