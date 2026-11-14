@@ -929,8 +929,17 @@
             "description": "A dictionary of model configurations. Each key is a model's ID. Model settings have defaults if not defined. The model's ID is available as ${MODEL_ID}.",
             "additionalProperties": {
                 "type": "object",
-                "required": [
-                    "cmd"
+                "anyOf": [
+                    {
+                        "required": [
+                            "cmd"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "compose"
+                        ]
+                    }
                 ],
                 "properties": {
                     "macros": {
@@ -964,6 +973,31 @@
                         "type": "string",
                         "default": "",
                         "description": "Command to run to stop the model gracefully. Uses ${PID} macro for upstream process id. If empty, default shutdown behavior is used."
+                    },
+                    "compose": {
+                        "type": "object",
+                        "description": "Run the inference engine as a service in a docker compose project instead of a cmd. llama-swap runs the service attached, so container logs appear in llama-swap's log and stopping the process stops the containers. A port is allocated for the model and passed to the project as LLAMA_SWAP_PORT, so the compose file publishes \"${LLAMA_SWAP_PORT}:<container port>\". Mutually exclusive with cmd and cmdStop. Files are resolved relative to llama-swap's working directory.",
+                        "additionalProperties": false,
+                        "required": [
+                            "files",
+                            "service"
+                        ],
+                        "properties": {
+                            "files": {
+                                "type": "array",
+                                "minItems": 1,
+                                "description": "Compose files to run, in -f order.",
+                                "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                }
+                            },
+                            "service": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The compose service that runs the inference engine."
+                            }
+                        }
                     },
                     "name": {
                         "type": "string",
@@ -1113,6 +1147,35 @@
                         "additionalProperties": false,
                         "default": {},
                         "description": "Settings for APIs that work in the background after answering, such as /v1/videos and /sdcpp/v1/vid_gen. A running job always blocks swapping the model out."
+                    },
+                    "serves": {
+                        "type": "object",
+                        "default": {},
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "default": "",
+                                    "description": "Display name for this model in /v1/models."
+                                },
+                                "description": {
+                                    "type": "string",
+                                    "default": "",
+                                    "description": "Description for this model in /v1/models."
+                                },
+                                "capabilities": {
+                                    "type": "object",
+                                    "description": "Same keys as the model's own capabilities block: in, out, tools, reranker, context, voices, disableAuto. No capability is discovered for a served model, so what clients should see must be declared here."
+                                },
+                                "metadata": {
+                                    "type": "object",
+                                    "description": "Arbitrary metadata exposed through /v1/models under meta.llamaswap."
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "description": "Further model names this model's engine also answers for on the same port. Each is listed in /v1/models and can be requested by that name; it shares this model's cmd, proxy and ttl, so loading or unloading it loads or unloads this model. A served model has no own cmd, proxy, env, ttl, filters or aliases, and its id must not be a model, alias, peer model, selector or another serves entry."
                     },
                     "capabilities": {
                         "type": "object",
