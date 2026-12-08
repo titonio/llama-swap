@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -406,6 +407,90 @@ func TestServer_Selector_ModelListings(t *testing.T) {
 	assert.Equal(t, float64(1), balancedMetadata["spillover"])
 
 	assert.NotContains(t, byID, "hidden-selector")
+}
+
+func TestServer_Selector_ModelListingPublishesContext(t *testing.T) {
+	tests := []struct {
+		name     string
+		strategy string
+		running  map[string]process.ProcessState
+		want     int
+	}{
+		{
+			name:     "warm publishes the ready target",
+			strategy: config.SelectorStrategyWarm,
+			running:  map[string]process.ProcessState{"big": process.StateStopped, "small": process.StateReady},
+			want:     4096,
+		},
+		{
+			name:     "warm with nothing loaded publishes the target it cold-starts",
+			strategy: config.SelectorStrategyWarm,
+			running:  map[string]process.ProcessState{},
+			want:     32768,
+		},
+		{
+			name:     "pin publishes its first target",
+			strategy: config.SelectorStrategyPin,
+			running:  map[string]process.ProcessState{"small": process.StateReady},
+			want:     32768,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := contextTestConfig(t, tc.strategy)
+			local := newStubRouter([]string{"big", "small"}, "")
+			local.running = tc.running
+			s := selectorTestServer(t, cfg, local)
+
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+			var response struct {
+				Data []modelRecord `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+			for _, record := range response.Data {
+				if record.ID == "virtual" {
+					assert.Equal(t, tc.want, record.ContextLength)
+					return
+				}
+			}
+			t.Fatal("virtual selector missing from model listing")
+		})
+	}
+}
+
+// A strategy that may land on any target (spillover, fit) cannot promise the
+// window of the one that happens to be ready, so it publishes the smallest.
+func TestServer_SelectorContextAnyTargetUsesSmallest(t *testing.T) {
+	cfg := contextTestConfig(t, config.SelectorStrategyWarm)
+	s := selectorTestServer(t, cfg, newStubRouter([]string{"big", "small"}, ""))
+
+	assert.Equal(t, 4096, s.selectorContext(context.Background(), cfg.Selectors["virtual"], ""))
+	assert.Equal(t, 32768, s.selectorContext(context.Background(), cfg.Selectors["virtual"], "big"))
+}
+
+func contextTestConfig(t *testing.T, strategy string) config.Config {
+	t.Helper()
+	cfg, err := config.LoadConfigFromReader(strings.NewReader(fmt.Sprintf(`
+models:
+  big:
+    cmd: echo ${PORT}
+    capabilities:
+      context: 32768
+  small:
+    cmd: echo ${PORT}
+    capabilities:
+      context: 4096
+selectors:
+  virtual:
+    strategy: %s
+    targets: [big, small]
+`, strategy)))
+	require.NoError(t, err)
+	return cfg
 }
 
 func TestServer_Selector_ModelListingPinUsesFirstTarget(t *testing.T) {

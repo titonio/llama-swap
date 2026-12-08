@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -53,6 +54,31 @@ type modelReasoningOption struct {
 
 // renderCapabilities converts a model's capabilities config into additional
 // /v1/models fields. Returns zero values when caps.Empty() is true.
+// selectorContext is the context window published for a selector. It is the
+// window of the target the request would land on now (picked), or, when the
+// strategy may pick any target, the smallest one among them: a client must
+// never size a prompt for a window the engine it lands on cannot hold.
+func (s *Server) selectorContext(ctx context.Context, selector config.SelectorConfig, picked string) int {
+	smallest := 0
+	for _, target := range selector.Targets {
+		mc, modelID, local := s.cfg.FindConfig(target)
+		if !local {
+			continue
+		}
+		window := s.resolveCapabilities(ctx, modelID, mc).Context
+		if window <= 0 {
+			continue
+		}
+		if target == picked {
+			return window
+		}
+		if smallest == 0 || window < smallest {
+			smallest = window
+		}
+	}
+	return smallest
+}
+
 func renderCapabilities(caps config.ModelCapConfig) (arch map[string]any, capsMap map[string]any, params []string, ctxLen int) {
 	if caps.Empty() {
 		return
@@ -411,6 +437,20 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 			"strategy": selector.Strategy,
 			"targets":  selector.Targets,
 		}
+		// Which target this request would land on right now, when the strategy
+		// makes that knowable. Empty means "any of them" (spillover, fit).
+		var picked string
+		switch selector.Strategy {
+		case config.SelectorStrategyPin:
+			if len(selector.Targets) > 0 {
+				picked = selector.Targets[0]
+			}
+		case config.SelectorStrategyWarm:
+			if target, err := strategyWarm(s.cfg, selector, running); err == nil {
+				picked = target
+			}
+		}
+		caps := config.ModelCapConfig{Context: s.selectorContext(r.Context(), selector, picked)}
 		if selector.Strategy == config.SelectorStrategySpillover {
 			internalMetadata["spillover"] = selector.Settings.Spillover
 		}
@@ -422,7 +462,7 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 			selector.Name,
 			selector.Description,
 			selector.Metadata,
-			config.ModelCapConfig{},
+			caps,
 			status,
 			internalMetadata,
 		))
