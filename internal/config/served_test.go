@@ -14,6 +14,7 @@ func TestConfig_ServedModelResolvesToParent(t *testing.T) {
 	cfg, err := loadServedConfig(t, `
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     serves:
       d1-2B:
@@ -48,6 +49,7 @@ func TestConfig_ServedModelCollisions(t *testing.T) {
 		"empty id": `
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     serves:
       "": {}
@@ -55,6 +57,7 @@ models:
 		"parent id": `
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     serves:
       halogen: {}
@@ -62,15 +65,18 @@ models:
 		"model id": `
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     serves:
       other: {}
   other:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8732
 `,
 		"alias": `
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     aliases: [flash]
     serves:
@@ -83,6 +89,7 @@ peers:
     models: [d1-2B]
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     serves:
       hub/d1-2B: {}

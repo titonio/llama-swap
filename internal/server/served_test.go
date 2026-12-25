@@ -16,6 +16,7 @@ func TestProxy_ServedModelIsListed(t *testing.T) {
 	cfg, err := config.LoadConfigFromReader(strings.NewReader(`
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     serves:
       d1-2B:
@@ -71,6 +72,7 @@ func TestProxy_ServedModelDispatchesToParent(t *testing.T) {
 	cfg, err := config.LoadConfigFromReader(strings.NewReader(`
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     useModelName: halogen-qwen3.8-flash-next
     serves:
@@ -113,6 +115,7 @@ func TestProxy_ServedModelUnlistedParentStillDispatches(t *testing.T) {
 	cfg, err := config.LoadConfigFromReader(strings.NewReader(`
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     unlisted: true
     serves:
@@ -135,6 +138,7 @@ func TestProxy_ServedModelUnloadTargetsParent(t *testing.T) {
 	cfg, err := config.LoadConfigFromReader(strings.NewReader(`
 models:
   halogen:
+    cmd: serve --port ${PORT}
     proxy: http://127.0.0.1:8731
     serves:
       d1-2B: {}
