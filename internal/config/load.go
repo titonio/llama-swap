@@ -254,6 +254,14 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 			modelConfig.Aliases = append(modelConfig.Aliases, key)
 		}
 
+		// Compose fills Cmd from the compose block, so it has to run before the
+		// empty-cmd check below or every compose model is rejected as having no cmd.
+		if modelConfig.Compose != nil {
+			if err := applyComposeModel(modelId, &modelConfig, macroConfig.Ports[modelId]); err != nil {
+				return Config{}, err
+			}
+		}
+
 		if args, err := modelConfig.SanitizedCommand(); err != nil || args[0] == "" {
 			return Config{}, fmt.Errorf("model %s: cmd must not be empty", modelId)
 		}
@@ -265,12 +273,6 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 		if modelConfig.SendLoadingState == nil {
 			v := config.SendLoadingState
 			modelConfig.SendLoadingState = &v
-		}
-
-		if modelConfig.Compose != nil {
-			if err := applyComposeModel(modelId, &modelConfig, macroConfig.Ports[modelId]); err != nil {
-				return Config{}, err
-			}
 		}
 
 		config.Models[modelId] = modelConfig
